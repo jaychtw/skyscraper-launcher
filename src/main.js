@@ -14,7 +14,10 @@ const storage={
 };
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const saved=storage.read('language');
+const sessions={};
+const lastEdition=storage.read('edition');
 const s={
+  night:lastEdition!=='classic',
   lang:['en','zh'].includes(saved)?saved:(/^zh/i.test(navigator.language)?'zh':'en'),
   count:0,heroes:0,arrivals:0,mute:storage.read('mute')==='yes',level:clamp(Number(storage.read('volume'))||.85,.01,1),
   dragged:storage.read('dragged')==='yes',taught:storage.read('launched')==='yes',
@@ -23,6 +26,7 @@ const s={
 const hud=makeHUD(s),sound=new Sound();
 function init(){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+  renderer.localClippingEnabled=true;
   renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   // Shadows only need to change during launch, rebuilding and animated lot details.
   renderer.shadowMap.autoUpdate=false;
@@ -57,11 +61,18 @@ function init(){
     camera.aspect=w/h;city.aim(angle,tilt,zoom);
     hud.resize();shadows();
   }
-  function reset(first=false){
+  function reset(first=false,resume=null){
     sound.reset();focus=hover=mouse=null;cancel();
-    s.count=s.heroes=s.arrivals=0;s.auto=s.cleared=s.orbit=s.compact=false;
+    s.count=s.heroes=s.arrivals=0;s.cheering=s.auto=s.cleared=s.orbit=s.compact=false;
     if(!first){goal=angle0+Math.round((angle-angle0)/(2*Math.PI))*Math.PI*2;goalTilt=tilt0;goalZoom=goalOrb=1;goalTurn=turn=0;}
-    city.build(first);
+    city.build(first,s.night,resume);
+    s.celebrated=!!resume?.celebrated;
+    if(resume){
+      s.count=s.arrivals=city.satellites.length;
+      s.heroes=city.satellites.filter(b=>b.hero).length;
+      s.compact=s.count>0;
+    }
+    wash.classList.toggle('midnight',s.night);
     hint=list.find(b=>b.x===7.05&&b.z===7.05);
     shadows();sync();
   }
@@ -216,7 +227,7 @@ function init(){
   get('sound').addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')showLevel()});
   get('level').addEventListener('pointerenter',()=>clearTimeout(levelTimer));
   get('level').addEventListener('pointerleave',showLevel);
-  for(const id of ['rebuild','rotate','orbit','lang','sound']){
+  for(const id of ['rebuild','rotate','orbit','lang','sound','edition']){
     const el=get(id);
     el.addEventListener('pointerenter',()=>{s.hover=id;hud.draw()});
     el.addEventListener('pointerleave',()=>{s.hover=s.press=null;hud.draw()});
@@ -225,6 +236,14 @@ function init(){
     el.addEventListener('pointercancel',()=>{s.press=null;hud.draw()});
     el.addEventListener('click',()=>{
       sound.unlock();if(id!=='sound')hideLevel();
+      if(id==='edition'){
+        sessions[s.night]=city.snapshot();
+        s.night=!s.night;
+        storage.write('edition',s.night?'midnight':'classic');
+        transition=turn=goalTurn=0;angle=goal=angle0;tilt=goalTilt=tilt0;
+        orbZoom=goalOrb=zoom=goalZoom=1;
+        reset(true,sessions[s.night]);
+      }
       if(id==='rebuild')reset();
       if(id==='lang'){
         s.lang=s.lang==='en'?'zh':'en';storage.write('language',s.lang);
@@ -276,7 +295,12 @@ function init(){
     const alpha=bridge(clamp(1-Math.abs(transition-.5)*3.8,0,1));
     if(wash.style.opacity!==String(alpha))wash.style.opacity=String(alpha);
     const airborne=list.some(b=>b.state==='flying'||b.state==='drop');
-    city.step(dt,s.lang);
+    city.step(dt,s.lang,transition>=.5);
+    if(s.cheering!==city.cheering){
+      s.cheering=city.cheering;
+      if(s.cheering)s.celebrated=true;
+      hud.sync();
+    }
     if(s.arrivals!==city.satellites.length){
       const first=!s.arrivals; s.arrivals=city.satellites.length;
       if(first&&s.orbit)hud.draw();

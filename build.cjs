@@ -1,7 +1,7 @@
 // Reproducible offline packer. Only the named imports and exports in this game are supported.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const read=file=>fs.readFileSync(path.join(__dirname,file),'utf8');
-const units=['merge','heroes','blocks','island','sea','effects','space','sound','city','hud','main'];
+const units=['merge','heroes','midnight','blocks','island','sea','effects','space','sound','festival','city','hud','main'];
 const names=new Set();
 const chunks=units.map(unit=>{
   const src=read('src/'+unit+'.js'),exports=[];

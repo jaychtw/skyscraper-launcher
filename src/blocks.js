@@ -76,8 +76,10 @@ function gradient(c,from,to,y,h) {
 
 // Two independently lit elevations share a single 512px atlas. The companion
 // roughness texture lets the recessed glazing catch the sun independently.
-function elevations(box, style, palette, w,h,d, floors,rng) {
+function elevations(box, style, palette, w,h,d, floors,rng,night) {
   const c=surface(512,512), rough=surface(128,128);
+  const lit=night?surface(256,256):null;
+  if(lit)rect(lit,'#000000',0,0,256,256);
   const [wall,trim,shadow]=palette;
   const ribbon=style==='ribbon', glass=style==='glass', brick=style==='brick';
   const pier=style==='pier';
@@ -134,6 +136,11 @@ function elevations(box, style, palette, w,h,d, floors,rng) {
         if(pane<.11) colors=['#49677b','#253340'];
         if(pane<.032 && !band) colors=['#fae3aa','#c29575'];
         rect(c,gradient(c,colors[0],colors[1],wy,wh),x,wy,ww,wh);
+        if(lit&&pane>.38){
+          const glow=pane>.86?'#ffaf4c':pane>.78?'#7edfff':pane>.6?'#ffd688':'#ce7136';
+          rect(lit,glow,(left+x+1)/2,(8+wy+2)/2,(ww-2)/2,(wh-3)/2);
+          if(!band)rect(lit,'#331b16',(left+x)/2,(8+wy+wh*.33)/2,ww/2,1);
+        }
         rect(rough,band?'#626262':'#787878',x,wy,ww,wh);
         rect(c,'#162f415e',x,wy,ww,wh*.14);
         rect(c,'#132c454a',x,wy,1.75,wh);
@@ -152,6 +159,7 @@ function elevations(box, style, palette, w,h,d, floors,rng) {
     c.restore();
   }
   return new THREE.MeshStandardMaterial({
+    ...(lit?{emissive:0xffffff,emissiveMap:texture(lit),emissiveIntensity:1.48}:{}),
     map:texture(c),roughnessMap:texture(rough,true),vertexColors:true,roughness:.84,metalness:.05
   });
 }
@@ -265,7 +273,7 @@ function gadgets(root,gag,w,h) {
   return {jets,rotor,deploy};
 }
 
-export function makeBlock(index,height,gag,random) {
+export function makeBlock(index,height,gag,random,midnight=false) {
   const root=new THREE.Group(), m=batch();
   const styles=height<3.25?['shop','brick','pier','shop','ribbon']:
     height>4.8?['glass','pier','ribbon','glass','pier']:['pier','brick','ribbon','glass','brick'];
@@ -274,10 +282,16 @@ export function makeBlock(index,height,gag,random) {
   const [wall,trim,shadow]=palette;
   const w=1.96+random()*.77, d=1.91+random()*.8, h=height-.142;
   const floors=Math.max(3,Math.round(h/(style==='shop'?.76:.565)));
-  const base=m.box('#ffffff',0,h/2,0,w,h,d);
-  const mat=elevations(base,style,palette,w,h,d,floors,random);
+  // The sole belongs exclusively to the foundation. Seat the white facade
+  // and all four pilasters *inside* the slab so their end caps never compete
+  // with the underside at y=0, even under the orthographic orbit camera.
+  const sill=.064, body=h-sill;
+  const base=m.box('#ffffff',0,sill+body/2,0,w,body,d);
+  const mat=elevations(base,style,palette,w,h,d,floors,random,midnight);
   // Recessed floor plates and a cornice above the street-level shop front.
-  m.box(shadow,0,.046,0,w+.087,.092,d+.087);
+  const foot=m.box(shadow,0,.046,0,w+.087,.092,d+.087);
+  const sole=new THREE.Color(0x626876);
+  for(let i=12;i<16;i++)foot.attributes.color.setXYZ(i,sole.r,sole.g,sole.b);
   m.box(shadow,0,h-.098,0,w+.062,.069,d+.062);
   m.box(trim,0,h-.032,0,w+.127,.093,d+.127);
   const f=h/floors;
@@ -287,7 +301,7 @@ export function makeBlock(index,height,gag,random) {
   }
   if(style==='pier' || style==='glass') {
     for(const s of [-1,1]) for(const t of [-1,1]) {
-      m.box(trim,s*(w/2-.027),h/2,t*(d/2-.027),.109,h,.109);
+      m.box(trim,s*(w/2-.027),sill+body/2,t*(d/2-.027),.109,body,.109);
     }
     if(style==='pier') for(const s of [-1,1]) {
       for(let i=1;i<Math.round(w*2.9);i++)

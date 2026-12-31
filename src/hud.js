@@ -2,12 +2,20 @@ const resources={
   en:{title:'Skyscraper Launcher',first:'SKYSCRAPER',second:'LAUNCHER',launched:'LAUNCHED',heroes:'HERO LANDMARKS',rebuild:'REBUILD CITY',rotate:'ROTATE 360°',orbit:'ORBIT VIEW',back:'ISLAND VIEW',tap:'TAP!',drag:['DRAG TO','ROTATE'],flight:'ON THE WAY TO ORBIT…',empty:'Launch a building to send it into orbit.',clear:'SKYLINE CLEARED!',lang:'Switch to Traditional Chinese',sound:'Mute sound',unmute:'Turn sound on',volume:'Volume',help:'Tap buildings to launch. Drag to rotate or tilt. Scroll or pinch to zoom. Use Left and Right to select, Enter to launch, A and D to rotate, and + and − to zoom.',pisa:'Leaning Tower of Pisa',burj:'Burj Khalifa',eiffel:'Eiffel Tower',gherkin:'The Gherkin',taipei:'Taipei 101',block:'Building',error:'The city needs WebGL. Please enable hardware acceleration or try a different browser.'},
   zh:{title:'摩天大樓發射器',first:'摩天大樓',second:'發射器',launched:'已發射',heroes:'地標建築',rebuild:'重建城市',rotate:'360° 旋轉',orbit:'軌道視角',back:'回到島嶼',tap:'點我！',drag:['拖曳','旋轉'],flight:'正在飛往軌道⋯',empty:'回到島嶼，點一下建築就能送它上軌道。',clear:'天際線清空！',lang:'切換為英文',sound:'關閉音效',unmute:'開啟音效',volume:'音量',help:'點一下建築就能發射。拖曳旋轉或調整角度，滾輪或雙指縮放。用左右方向鍵選擇建築，按 Enter 發射，A、D 旋轉，+、− 縮放。',pisa:'比薩斜塔',burj:'哈里發塔',eiffel:'艾菲爾鐵塔',gherkin:'小黃瓜大樓',taipei:'台北 101',block:'大樓',error:'這座城市需要 WebGL，請開啟硬體加速或改用其他瀏覽器。'}
 };
+Object.assign(resources.en,{
+  bigben:'Big Ben',sydney:'Sydney Opera House',times:'One Times Square',
+  midnight:'New Year’s Eve',day:'Daytime',cheers:'HAPPY NEW YEAR!'
+});
+Object.assign(resources.zh,{
+  bigben:'大笨鐘',sydney:'雪梨歌劇院',times:'時報廣場一號大樓',
+  midnight:'跨年夜',day:'白天',cheers:'新年快樂！'
+});
 const $=id=>document.getElementById(id);
 const ink='#172c43', deep='#123351', white='#fffdf4';
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
 export function makeHUD(s){
   const layer=$('hud'),c=layer.getContext('2d');
-  const controls=['rebuild','rotate','orbit','lang','sound'];
+  const controls=['rebuild','rotate','orbit','lang','sound','edition'];
   let w,h,scale,small,txt,unit,top,bottom,edge,logoH,btnY;
   const rects={};
   const rgb=(y1,y2,...stops)=>{
@@ -146,6 +154,29 @@ export function makeHUD(s){
       });
     }
   }
+  function editionButton(){
+    const r=rects.edition,day=s.night,label=day?txt.day:txt.midnight;
+    const k=r.w/170,hover=s.hover==='edition',down=s.press==='edition';
+    drawAt(r.x+r.w/2,r.y+r.h/2+(down?2:0),k,()=>{
+      const h=Math.min(40,r.h/k-1);
+      box(-85,-h/2+2,170,h,h/2,'#0e2543','#0e2543',3);
+      box(-85,-h/2,170,h,h/2,day?rgb(-20,20,'#effaff','#a8ddfa'):rgb(-20,20,'#493b83','#142356'),hover?white:day?'#d7f6ff':'#ffe9a1',2.3);
+      drawAt(-62,0,.92,()=>{
+        if(day){
+          for(let i=0;i<8;i++)drawAt(0,0,1,()=>box(-1.5,-16,3,5,1.5,'#f58c16'),i*Math.PI/4);
+          box(-8.8,-8.8,17.6,17.6,9,'#ffce32','#ec801b',1.8);
+        }else{
+          for(let i=0;i<10;i++)drawAt(0,0,1,()=>{
+            const tone=['#ffa750','#ffe774','#92faff','#ff7d92'][i%4];
+            box(-1.2,-12,2.4,i%2?5:7,1.2,tone);
+            box(-1.3,i%2?-15:-17,2.6,2.6,1.3,tone);
+          },i*Math.PI/5);
+          path('M0 -5 L1 -1 L5 0 L1 1 L0 5 L-1 1 L-5 0 L-1 -1 Z','#fff4a4');
+        }
+      });
+      text(label,16,1,s.lang==='zh'?20:day?22:18.3,day?deep:'#fff6cc',null,0,119);
+    });
+  }
   function counters(){
     const u=small?clamp(w/545,.62,.83):clamp(Math.min(w/1280,h/745),.48,1.7);
     const y=small?top+1.09*logoH:top+11*u;
@@ -181,9 +212,11 @@ export function makeHUD(s){
   }
   function draw(){
     c.clearRect(0,0,w,h);c.lineJoin=c.lineCap='round';
-    logo();settings();counters();guides();
+    logo();settings();editionButton();counters();guides();
     for(const id of controls.slice(0,3))button(id,txt[id==='orbit'&&s.orbit?'back':id]);
-    if(s.orbit&&!s.arrivals || !s.orbit&&s.cleared){
+    if(s.orbit&&s.cheering){
+      text(txt.cheers,w/2,btnY-Math.min(46,h*.052),clamp(w/39,18,33),'#ffdb63','#392244',5,w*.85);
+    }else if(s.orbit&&!s.arrivals || !s.orbit&&s.cleared){
       const word=txt[s.orbit?(s.count?'flight':'empty'):'clear'];
       const fs=clamp(w/46,16,27);
       text(word,w/2,btnY-Math.min(h*.062,52),fs,'#ffe789',ink,5,w*.88);
@@ -209,24 +242,25 @@ export function makeHUD(s){
     place('orbit',w-edge-bw,btnY,bw,bh);
     const d=clamp(w/27,42,62),ty=small?top+logoH*1.09:top+6*unit;
     place('sound',w-edge-d,ty,d,d);place('lang',w-edge-d*3.18-7,ty,d*2.18,d);
-    Object.assign($('level').style,{right:edge+'px',top:ty+d+'px'});
+    place('edition',w-edge-d*3.18-7,ty+d+Math.max(5,6*unit),d*3.18+7,Math.max(41,d*.89));
+    Object.assign($('level').style,{right:edge+'px',top:(rects.edition.y+rects.edition.h)+'px'});
     draw();
   }
   function sync(){
     txt=resources[s.lang];
-    document.title=txt.title;
+    document.title=s.night?txt.title+' · '+txt.midnight:txt.title;
     document.documentElement.lang=s.lang==='zh'?'zh-Hant-TW':'en';
     for(const id of controls){
-      const label=txt[id==='orbit'&&s.orbit?'back':id==='sound'&&s.mute?'unmute':id];
+      const label=id==='edition'?(s.night?txt.day:txt.midnight):txt[id==='orbit'&&s.orbit?'back':id==='sound'&&s.mute?'unmute':id];
       $(id).setAttribute('aria-label',label);$(id).title=label;
     }
     $('volume').setAttribute('aria-label',txt.volume);
     $('rotate').setAttribute('aria-pressed',String(s.auto));
     $('orbit').setAttribute('aria-pressed',String(s.orbit));
     $('sound').setAttribute('aria-pressed',String(s.mute));
-    $('orbit').classList.toggle('complete',!s.orbit&&s.count===28);
-    $('game').setAttribute('aria-label',txt.title+'. '+txt.help);
-    $('status').textContent=s.cleared?txt.clear:txt.launched+' '+s.count+' / 28. '+txt.heroes+' '+s.heroes+' / 5.';
+    $('orbit').classList.toggle('complete',!s.orbit&&(s.count===28||(s.night&&s.heroes===5&&!s.celebrated)));
+    $('game').setAttribute('aria-label',document.title+'. '+txt.help);
+    $('status').textContent=s.orbit&&s.cheering?txt.cheers:s.cleared?txt.clear:txt.launched+' '+s.count+' / 28. '+txt.heroes+' '+s.heroes+' / 5.';
     $('problem').textContent=txt.error;
     draw();
   }

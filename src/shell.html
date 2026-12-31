@@ -10,6 +10,7 @@
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;width:100%;height:100%;overscroll-behavior:none;overflow:hidden;touch-action:none;background:#83c3e8;font:700 18px Fredoka,"PingFang TC","Microsoft JhengHei",sans-serif;color:#173552}
 canvas,#wash,#insets{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+#wash.midnight{background:radial-gradient(ellipse at center,#788ecc,#313363 75%)}
 #game{pointer-events:auto;cursor:grab;outline:none}
 #game:active{cursor:grabbing}
 #game:focus-visible{outline:3px solid #fff;outline-offset:-4px}
@@ -18,7 +19,7 @@ canvas,#wash,#insets{position:fixed;inset:0;width:100%;height:100%;display:block
 #wash{background:linear-gradient(#a7d9ff,#fcffff 58%,#d8f2ff);opacity:0}
 button{appearance:none;position:fixed;z-index:5;background:transparent;border:0;padding:0;border-radius:16px;cursor:pointer;touch-action:manipulation}
 button:focus-visible,input:focus-visible{outline:4px solid #112640;outline-offset:4px;box-shadow:0 0 0 5px white}
-#sound,#lang{border-radius:100px}
+#sound,#lang,#edition{border-radius:100px}
 #orbit.complete:not(:focus-visible){box-shadow:0 0 16px 4px #fff6a5;animation:glow 1.6s ease-in-out infinite alternate}
 @keyframes glow{to{box-shadow:0 0 27px 8px #ffce48}}
 #level{position:fixed;z-index:6;padding:12px 14px 8px;border-radius:20px;background:#e8f8ff;border:2px solid #275075;margin-top:3px;box-shadow:0 3px 8px #09214b44}
@@ -55,6 +56,7 @@ button:focus-visible,input:focus-visible{outline:4px solid #112640;outline-offse
 <canvas id="hud" aria-hidden="true"></canvas>
 <button id="lang" type="button"></button>
 <button id="sound" type="button" aria-controls="level"></button>
+<button id="edition" type="button"></button>
 <div id="level" hidden><input id="volume" type="range" min="0" max="100" value="85"></div>
 <button id="rebuild" type="button"></button>
 <button id="rotate" type="button"></button>

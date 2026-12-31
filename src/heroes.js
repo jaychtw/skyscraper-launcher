@@ -7,7 +7,7 @@ const mix = (a,b,t) => a+(b-a)*t
 const lerp = (a,b,t) => a.map((n,i)=>mix(n,b[i],t))
 const offset = (a,b,s=1) => a.map((n,i)=>n+b[i]*s)
 const radiusPoint = (a,y,r) => [Math.sin(a)*r,y,Math.cos(a)*r]
-const rotate = (x,y,z,a) => [x*Math.cos(a)+z*Math.sin(a),y,z*Math.cos(a)-x*Math.sin(a)]
+export const rotate = (x,y,z,a) => [x*Math.cos(a)+z*Math.sin(a),y,z*Math.cos(a)-x*Math.sin(a)]
 const square = (y,w,d=w,x=0,z=0) => [[x-w,y,z+d],[x+w,y,z+d],[x+w,y,z-d],[x-w,y,z-d]]
 const circle = (y,r,n=24,x=0,z=0) => Array.from({length:n},(_,i)=>offset(radiusPoint(i*TAU/n,y,r),[x,0,z]))
 const palette = new Map()
@@ -18,7 +18,7 @@ function rgb(hex) {
 
 // Clockwise horizontal sections, starting at the front-left corner.
 // Sections can taper or lean, so neither plinths nor braces require matrices.
-class Parts {
+export class Parts {
   points=[]
   colors=[]
   tri(a,b,c,col) {
@@ -73,7 +73,7 @@ class Parts {
   }
 }
 
-function group(name) {
+export function group(name) {
   const g=new THREE.Group()
   g.name=name
   return g

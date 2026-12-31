@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { makeIsland } from './island.js';
 import { makeBlock, makeLot } from './blocks.js';
 import { makeHero } from './heroes.js';
+import { midnightHeroes } from './midnight.js';
+import { makeFestival } from './festival.js';
 import { makeSea } from './sea.js';
 import { makeEffects } from './effects.js';
 
@@ -19,7 +21,8 @@ for(let i=0;i<6;i++) for(let j=0;j<6;j++){
   sites.push([i,j]);
 }
 const heroSlots=[[0,3],[2,4],[3,2],[4,3],[4,1]];
-const roster=['pisa','eiffel','gherkin','burj','taipei'];
+const original=['pisa','eiffel','gherkin','burj','taipei'];
+const newYear=['bigben','sydney','times','burj','taipei'];
 const padY=.071;
 
 export function createCity(noise,sound,space,reduced){
@@ -35,10 +38,13 @@ export function createCity(noise,sound,space,reduced){
   sh.camera.updateProjectionMatrix();
   sh.normalBias=.026;sh.bias=-.00014;sh.radius=2.1;
   const rim=new THREE.DirectionalLight(0xd6ebff,.45);rim.position.set(5,8,-8);
-  const sea=makeSea(noise),island=makeIsland(),fx=makeEffects();
+  const sea=makeSea(noise),fx=makeEffects();
+  const show=makeFestival(scene,space.scene,sound,reduced,sea.reflections);
+  const island=makeIsland();
+  let midnight,roster,contentSeed;
   scene.add(sky,sun,rim,sea.root,island.root,fx.root);
   const list=[],satellites=[];
-  let layout=[...roster],shake=0,launchCount=0,clock=0;
+  let layout=[],shake=0,launchCount=0,clock=0;
   
   const dispose=o=>{
     const resources=new Set();
@@ -55,7 +61,25 @@ export function createCity(noise,sound,space,reduced){
     o.removeFromParent();
   };
 
-  function build(first=false){
+  // Keep small session snapshots instead of holding two cities in GPU memory.
+  // A flight finishes off-screen if the player changes islands during liftoff.
+  function snapshot(){
+    const slots=list.filter(b=>b.state==='flying'||b.state==='orbit')
+      .sort((a,b)=>a.order-b.order).map(b=>b.slot);
+    return {slots,layout:[...layout],contentSeed,celebrated:show.celebrated};
+  }
+  function build(first=false,night=false,resume=null){
+    if(midnight!==night){
+      midnight=night;roster=night?newYear:original;
+      sea.setNight(night);
+      scene.fog.color.setHex(midnight?0x243067:0xd1e6f5);
+      sky.color.setHex(midnight?0x8ca9ff:0xf4faff);
+      sky.groundColor.setHex(midnight?0x9862a2:0xc1daff);
+      sky.intensity=midnight?.86:1.72;
+      sun.color.setHex(midnight?0xa3c5ff:0xffecd2);sun.intensity=midnight?1.28:2.43;
+      rim.color.setHex(midnight?0xffac74:0xd6ebff);rim.intensity=midnight?1.42:.45;
+    }
+    show.reset(midnight,resume?.celebrated);
     for(const b of list){
       dispose(b.root);dispose(b.lot.root);
       if(b.satellite)b.satellite.removeFromParent();
@@ -64,10 +88,14 @@ export function createCity(noise,sound,space,reduced){
     fx.clear();shake=launchCount=0;
     let seed=first?72891:Math.random()*4294967296|0;
     const rand=()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
-    if(!first){
+    if(first){
+      layout=resume?.layout??[...roster];
+      seed=resume?.contentSeed??seed;
+    }else{
       const old=layout;
       do layout=shuffle([...roster],rand);while(layout.some((k,i)=>k===old[i]));
     }
+    contentSeed=seed;
     const gags=shuffle(Array.from({length:23},(_,i)=>['wings','boosters','rotor'][i%3]),rand);
     const props=shuffle(Array.from({length:28},(_,i)=>['flower','rent','pigeon','smoke'][i%4]),rand);
     let k=0;
@@ -78,8 +106,18 @@ export function createCity(noise,sound,space,reduced){
           j<=1 ? 2.49+rand()*3.25 : 2.2+rand()*2.22;
       const kind=hero<0?gags[k]:layout[hero];
       const lot=makeLot(list.length,props[list.length],rand);
-      const model=hero<0?makeBlock(k++,h,kind,rand):makeHero(kind);
-      const b={...model,x,z,kind,hero:hero>=0,lot,slot:list.length,prop:props[list.length],
+      const maker=midnightHeroes[kind];
+      const model=hero<0?makeBlock(k++,h,kind,rand,midnight):maker?maker():makeHero(kind);
+      const preflight=maker?(model.igniteAt??1):midnight&&hero>=0?1.55:0;
+      if(midnight&&hero>=0)show.illuminate(model,kind);
+      // The bottom of the Burj's lift shaft must stay hidden under the
+      // pavement. From a low camera angle it can otherwise pierce the quay.
+      if(model.shaft)model.shaft.traverse(o=>{
+        if(!o.isMesh)return;
+        o.material.clippingPlanes=[new THREE.Plane(new THREE.Vector3(0,1,0),-padY)];
+        o.material.clipShadows=true;
+      });
+      const b={...model,preflight,x,z,kind,hero:hero>=0,lot,slot:list.length,prop:props[list.length],
         state:first||reduced?'ready':'drop',start:clock+rand()*.28,age:0};
       list.push(b);
       lot.root.position.set(x,0,z);lot.ashes.visible=false;
@@ -88,6 +126,13 @@ export function createCity(noise,sound,space,reduced){
       model.root.traverse(n=>{if(n.isMesh)n.userData.building=b.slot;});
       model.deploy(0);
       scene.add(lot.root,model.root);
+    }
+    for(const slot of resume?.slots??[]){
+      const b=list[slot];
+      b.order=launchCount++;b.deploy(1);
+      b.lot.ashes.visible=true;
+      b.cleared=clock-2;
+      arrive(b);b.arrived=clock-1;
     }
     return list;
   }
@@ -109,7 +154,7 @@ export function createCity(noise,sound,space,reduced){
   }
   function launch(b){
     if(!b||b.state!=='ready')return false;
-    b.state='flying'; b.age=0; b.igniteAt=b.kind==='rotor'?.65:.25;
+    b.state='flying'; b.age=0; b.igniteAt=b.preflight||(b.kind==='rotor'?.65:.25);
     b.order=launchCount++;
     sound.tap(b.kind);
     if(!reduced&&navigator.vibrate&&navigator.userActivation?.isActive)navigator.vibrate(15);
@@ -140,9 +185,10 @@ export function createCity(noise,sound,space,reduced){
     const f=clamp(age/.25),flex=sin(f*PI*.77);
     if(rotor)rotor.rotation.y=age*57;
     if(flight<0){
-      const jitter=reduced?0:.042*(1-.5*f);
+      const jitter=reduced?0:.042*(1-.5*f)*(b.preflight?clamp(1+flight*4):1);
       root.position.set(x+sin(age*115)*jitter,padY+(rotor&&f===1?(age-.25)*.61:0),z+cos(age*119)*jitter);
-      b.deploy(ease(clamp(age/.206)));
+      b.deploy(b.preflight?clamp(age/b.igniteAt):ease(clamp(age/.206)));
+      if(midnight&&hero)show.windup(b);
       if(kind==='eiffel')root.scale.set(1+.086*flex,1-.228*flex,1+.086*flex);
       if(kind==='gherkin')root.scale.set(1+.245*flex,1-.077*flex,1+.245*flex);
       return;
@@ -151,6 +197,7 @@ export function createCity(noise,sound,space,reduced){
       b.fired=true; b.deploy(1);root.scale.setScalar(1);
       shake=reduced?0:Math.max(shake,hero?.215:.117);
       sound.launch(kind);
+      if(midnight&&hero)show.burst(b);
       if(shaft)shaft.visible=true;
       if(kind==='eiffel')for(const [dx,dz] of jets)fx.ignite(x+dx,.1,z+dz,kind,.69);
       else fx.ignite(x,.1,z,kind);
@@ -196,7 +243,7 @@ export function createCity(noise,sound,space,reduced){
       for(const [jx,jz] of jets)fx.jet(x+dx+jx,padY+jetY,z+dz+jz,kind,kind==='eiffel'?.76:jx?.52:hero?1.09:1,u,dt);
     }
   }
-  function step(dt,lang){
+  function step(dt,lang,inOrbit=false){
     clock+=dt;shake*=exp(-12*dt);
     island.update(clock,dt);
     for(const b of list){
@@ -211,7 +258,8 @@ export function createCity(noise,sound,space,reduced){
       }
     }
     fx.update(dt,camera);
+    if(midnight)show.update(dt,camera,inOrbit,satellites,island.cars);
   }
-  return {scene, camera, list,satellites, build, aim, launch, step,
-    set onClear(fn){onclear=fn;}, get time(){return clock;}};
+  return {scene, camera, list,satellites, build, snapshot, aim, launch, step,
+    set onClear(fn){onclear=fn;}, get time(){return clock;},get cheering(){return show.cheering;}};
 }

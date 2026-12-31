@@ -53,6 +53,7 @@ function clouds(){
 
 export function makeSea(noise) {
   const uniforms={
+    night:{value:0}, flare:{value:Array.from({length:3},()=>new THREE.Vector4())},
     t:{value:0}, tex:{value:noise}, sky:{value:clouds()},
     lens:{value:new THREE.Vector2()}, orient:{value:new THREE.Matrix3()},
     eye:{value:new THREE.Vector3()}, horizon:{value:.44}
@@ -64,7 +65,8 @@ export function makeSea(noise) {
       void main(){screen=position.xy;gl_Position=vec4(position.xy,1.,1.);}
     `,
     fragmentShader:`
-      uniform float t,horizon;
+      uniform float t,horizon,night;
+      uniform vec4 flare[3];
       uniform vec2 lens;
       uniform vec3 eye;
       uniform mat3 orient;
@@ -78,11 +80,20 @@ export function makeSea(noise) {
         vec3 horizonCol=vec3(.83,.939,.985);
         float sunSide=pow(max(0.,dot(normalize(ray.xz),vec2(-.94,.341))),3.);
         vec3 light=vec3(1.,.97,.78);
+        if(night>.5)horizonCol=vec3(.216,.218,.488);
+
         if(h>=0.) {
           vec3 air=mix(horizonCol,vec3(.276,.614,.869),smoothstep(-.1,.8,h));
           air+=sunSide*vec3(.145,.073,.012);
           vec4 cl=texture2D(sky,vec2(az*.63661977+.128+t*.001,h*1.34+.01));
           vec3 color=mix(air,cl.rgb,cl.a*.94);
+          if(night>.5){
+            vec2 grid=vec2(az*97.,h*26.);
+            float stars=step(.881,n(floor(grid)+.5))*(1.-smoothstep(.015,.11,length(fract(grid)-.5)));
+            color=mix(horizonCol,vec3(.021,.034,.155),smoothstep(-.14,.56,h));
+            color+=vec3(.15,.048,.133)*sin(az*6.+t*.017)*exp(-h*6.);
+            color+=cl.a*cl.rgb*vec3(.052,.031,.095)+vec3(.8,.84,1.)*stars;
+          }
           gl_FragColor=vec4(mix(horizonCol,color,smoothstep(0.,.017,h)),1.);
           return;
         }
@@ -116,12 +127,30 @@ export function makeSea(noise) {
         float mist=pow(smoothstep(-.57,.007,h),2.);
         sea=mix(sea,vec3(.66,.847,.917),mist*.87);
         sea=mix(sea,horizonCol,smoothstep(-.038,-.005,h));
+        if(night>.5){
+          sea=sea*vec3(.11,.19,.355)+vec3(.012,.022,.096);
+          sea+=vec3(.023,.142,.178)*foam;
+          sea+=vec3(.02,.12,.17)*pow(line,3.)*dist;
+          float streak=pow(line,5.)*(.4+.6*dist);
+          float lensX=screen.x+(ripple-.5)*.096;
+          for(int i=0;i<3;i++){
+            float falloff=exp(-abs(lensX-flare[i].x)*17.);
+            sea+=flare[i].yzw*falloff*(.103+streak*1.22)*exp(h*.72);
+          }
+          float quay=exp(-max(0.,r-18.)*.32);
+          float lamps=pow(max(0.,sin(atan(p.x,p.y)*43.+swell*5.)),5.);
+          sea+=vec3(1.,.61,.23)*quay*lamps*(.28+streak*.8);
+          sea=mix(sea,horizonCol,smoothstep(-.22,.01,h)*.86);
+        }
         gl_FragColor=vec4(sea,1.);
       }
     `
   }));
   sea.renderOrder=-999;sea.frustumCulled=false;
-  return {root:sea, update(camera,time,elevation,transition) {
+  return {root:sea,
+    setNight(on){uniforms.night.value=Number(on);},
+    reflections:uniforms.flare.value,
+    update(camera,time,elevation,transition) {
     uniforms.t.value=time;
     uniforms.eye.value.copy(camera.position);
     uniforms.orient.value.setFromMatrix4(camera.matrixWorld);

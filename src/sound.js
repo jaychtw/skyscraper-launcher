@@ -119,7 +119,23 @@ export class Sound {
     this.play('sine',f*3.82,f*3.56,.074,.042)
   }
 
+  boom(){
+    this.play('noise',685,78,.84,.33,0,.008)
+    this.play('sine',116,45,.52,.155)
+    for(let i=0;i<5;i++)this.play('noise',4950,2130,.081,.074,.17+Math.random()*.49)
+  }
+
   tap(kind){
+    if(kind==='bigben'){
+      for(const d of [0,.72])for(const k of [1,2.015,2.69,4.1]){
+        this.play('sine',163*k,162*k,1.86,.126/k,d,.009,.095)
+      }
+      return
+    }
+    if(kind==='times'){
+      for(const delay of [0,.54,1.08])this.play('sine',778,744,.12,.15,delay)
+      return
+    }
     if(kind==='gherkin'){
       this.play('sine',322,1230,.194,.142,0,.017,.65)
       this.play('triangle',625,1890,.165,.049,.025,.014,.63)

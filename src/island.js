@@ -575,5 +575,5 @@ export function makeIsland() {
     }
   }
   update(0);
-  return {root,update};
+  return {root,update,cars};
 }
